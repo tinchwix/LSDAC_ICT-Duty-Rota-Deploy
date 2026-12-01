@@ -6,9 +6,12 @@ const App = {
   currentTab: 'matrix',
   selectedDate: '2026-09-05',
   matrixMonthFilter: 'ALL',
+  matrixYearFilter: 'ALL',
   matrixSearchQuery: '',
   matrixDisplayMode: window.innerWidth < 768 ? 'cards' : 'table',
   showArchived: false,
+  dutyLoadScope: 'quarter',
+  addSabbathMode: 'single',
 
   async init() {
     AdminAuth.init();
@@ -143,6 +146,7 @@ const App = {
   },
 
   renderAll() {
+    this.updateDynamicBranding();
     this.updateModeButtons();
     this.renderDynamicMonthPills();
     this.renderMatrixTables();
@@ -158,8 +162,34 @@ const App = {
     if (window.lucide) lucide.createIcons();
   },
 
+  updateDynamicBranding() {
+    const db = StorageService.getData();
+    const coordinator = (db && db.settings && db.settings.coordinator) ? db.settings.coordinator : 'Aaron';
+    const rotas = (db && db.rotas) || [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const upcoming = rotas.filter(r => new Date(r.date) >= today);
+    const activeQuarter = RotaEngine.getQuarterInfo((upcoming[0] && upcoming[0].date) || undefined);
+
+    const headerSub = document.getElementById('header-dept-subtitle');
+    if (headerSub) headerSub.textContent = `Media & Communication • ${coordinator}`;
+
+    const printSub = document.getElementById('print-period-subtitle');
+    if (printSub) printSub.textContent = `Schedule for ${activeQuarter.fullLabel} • ${coordinator}`;
+
+    document.title = `LSDAC ICT Duty Roster (${activeQuarter.shortLabel})`;
+  },
+
   toggleArchived() {
     this.showArchived = !this.showArchived;
+    this.matrixYearFilter = 'ALL';
+    this.renderDynamicMonthPills();
+    this.renderMatrixTables();
+  },
+
+  filterMatrixYear(year) {
+    this.matrixYearFilter = year;
+    this.matrixMonthFilter = 'ALL';
     this.renderDynamicMonthPills();
     this.renderMatrixTables();
   },
@@ -178,10 +208,21 @@ const App = {
     const activeCount = rotas.filter(r => new Date(r.date) >= today).length;
 
     const monthsSet = new Set();
-    rotas.forEach(r => {
-      if (r.date) monthsSet.add(r.date.substring(0, 7));
+    const yearsSet = new Set();
+    const relevantRotas = this.showArchived
+      ? rotas.filter(r => new Date(r.date) < today)
+      : rotas.filter(r => new Date(r.date) >= today);
+
+    (relevantRotas.length > 0 ? relevantRotas : rotas).forEach(r => {
+      if (r.date) {
+        yearsSet.add(r.date.substring(0, 4));
+        if (this.matrixYearFilter === 'ALL' || r.date.startsWith(this.matrixYearFilter)) {
+          monthsSet.add(r.date.substring(0, 7));
+        }
+      }
     });
 
+    const yearsArr = Array.from(yearsSet).sort();
     const monthsArr = Array.from(monthsSet).sort();
 
     let html = `
@@ -192,11 +233,25 @@ const App = {
       </button>
     `;
 
+    if (yearsArr.length > 1 && !this.showArchived) {
+      yearsArr.forEach(yr => {
+        const isYrSelected = this.matrixYearFilter === yr;
+        html += `
+          <button onclick="App.filterMatrixYear('${isYrSelected ? 'ALL' : yr}')" class="px-2.5 py-1 rounded-lg text-xs font-bold ${
+            isYrSelected ? 'bg-indigo-600 text-white shadow-xs' : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100'
+          } transition whitespace-nowrap">
+            ${yr}
+          </button>
+        `;
+      });
+    }
+
     monthsArr.forEach(mStr => {
+      if (this.showArchived) return;
       const [y, m] = mStr.split('-');
       const d = new Date(parseInt(y), parseInt(m) - 1, 1);
       const label = d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-      const count = rotas.filter(r => r.date.startsWith(mStr)).length;
+      const count = (relevantRotas.length > 0 ? relevantRotas : rotas).filter(r => r.date.startsWith(mStr)).length;
       const isSelected = this.matrixMonthFilter === mStr && !this.showArchived;
 
       html += `
@@ -255,6 +310,11 @@ const App = {
 
     // Filter by mode: if user clicked "Archived", show past rotas; otherwise active upcoming rotas
     let displayRotas = this.showArchived ? pastRotas : (activeRotas.length > 0 ? activeRotas : rotas);
+
+    // Filter by year if selected
+    if (this.matrixYearFilter !== 'ALL') {
+      displayRotas = displayRotas.filter(r => r.date.startsWith(this.matrixYearFilter));
+    }
 
     // If a month pill is selected (and not ALL), filter by month
     if (this.matrixMonthFilter !== 'ALL' && !this.showArchived) {
@@ -321,15 +381,25 @@ const App = {
     // Archive notice banner when viewing archive
     let bannerHtml = '';
     if (this.showArchived) {
+      const archiveYears = Array.from(new Set(pastRotas.map(r => r.date.substring(0, 4)))).sort().reverse();
+      const yearOptions = archiveYears.map(yr => `<option value="${yr}" ${this.matrixYearFilter === yr ? 'selected' : ''}>${yr}</option>`).join('');
       bannerHtml = `
-        <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 flex items-center justify-between text-xs">
+        <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2">
             <i data-lucide="archive" class="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0"></i>
-            <span><strong>Archived Past Sabbaths</strong> (${pastRotas.length}) — Viewing past completed duty records.</span>
+            <span><strong>Archived Past Sabbaths</strong> (${displayRotas.length}) — Viewing past completed duty records.</span>
           </div>
-          <button onclick="App.filterMatrixMonth('ALL')" class="px-2.5 py-1 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700">
-            Show Upcoming
-          </button>
+          <div class="flex items-center gap-2">
+            ${archiveYears.length > 1 ? `
+              <select onchange="App.filterMatrixYear(this.value)" class="px-2 py-1 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-slate-800 dark:text-slate-200">
+                <option value="ALL" ${this.matrixYearFilter === 'ALL' ? 'selected' : ''}>All Years</option>
+                ${yearOptions}
+              </select>
+            ` : ''}
+            <button onclick="App.filterMatrixMonth('ALL')" class="px-2.5 py-1 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700">
+              Show Upcoming
+            </button>
+          </div>
         </div>
       `;
     }
@@ -519,7 +589,84 @@ const App = {
     document.getElementById('new-sabbath-date').value = nextDate;
     document.getElementById('new-sabbath-theme').value = "Sabbath Divine Worship";
     document.getElementById('new-sabbath-auto-assign').checked = true;
+
+    const bulkYearEl = document.getElementById('bulk-quarter-year');
+    const bulkQEl = document.getElementById('bulk-quarter-num');
+    if (bulkYearEl && bulkQEl) {
+      const nextQ = RotaEngine.getQuarterInfo(nextDate);
+      bulkYearEl.value = String(Math.min(2030, Math.max(2026, nextQ.year)));
+      bulkQEl.value = String(nextQ.quarter);
+      this.updateBulkQuarterPreview();
+    }
+
+    this.setAddSabbathMode('single');
     document.getElementById('add-sabbath-modal').classList.remove('hidden');
+  },
+
+  setAddSabbathMode(mode) {
+    this.addSabbathMode = mode;
+    const singlePanel = document.getElementById('add-sabbath-single-panel');
+    const bulkPanel = document.getElementById('add-sabbath-bulk-panel');
+    const btnSingle = document.getElementById('btn-sabbath-mode-single');
+    const btnBulk = document.getElementById('btn-sabbath-mode-bulk');
+    if (!singlePanel || !bulkPanel) return;
+
+    if (mode === 'bulk') {
+      singlePanel.classList.add('hidden');
+      bulkPanel.classList.remove('hidden');
+      if (btnBulk) btnBulk.className = "flex-1 py-1.5 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs";
+      if (btnSingle) btnSingle.className = "flex-1 py-1.5 rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400";
+    } else {
+      bulkPanel.classList.add('hidden');
+      singlePanel.classList.remove('hidden');
+      if (btnSingle) btnSingle.className = "flex-1 py-1.5 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs";
+      if (btnBulk) btnBulk.className = "flex-1 py-1.5 rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400";
+    }
+  },
+
+  updateBulkQuarterPreview() {
+    const yearEl = document.getElementById('bulk-quarter-year');
+    const qEl = document.getElementById('bulk-quarter-num');
+    const previewEl = document.getElementById('bulk-quarter-preview');
+    if (!yearEl || !qEl || !previewEl) return;
+
+    const year = parseInt(yearEl.value, 10);
+    const quarter = parseInt(qEl.value, 10);
+    const dates = RotaEngine.getSabbathsForQuarter(year, quarter);
+    const db = StorageService.getData();
+    const existing = new Set((db.rotas || []).map(r => r.date));
+    const newCount = dates.filter(d => !existing.has(d)).length;
+
+    previewEl.textContent = `${dates.length} Saturdays in Q${quarter} ${year} (${newCount} new to create, ${dates.length - newCount} already exist).`;
+  },
+
+  async saveBulkQuarter(e) {
+    if (e) e.preventDefault();
+    if (!AdminAuth.isAdmin) {
+      AdminAuth.openLoginModal();
+      return;
+    }
+
+    const year = parseInt(document.getElementById('bulk-quarter-year').value, 10);
+    const quarter = parseInt(document.getElementById('bulk-quarter-num').value, 10);
+    const theme = document.getElementById('bulk-quarter-theme').value.trim();
+    const autoAssign = document.getElementById('bulk-quarter-auto-assign').checked;
+
+    const dates = RotaEngine.getSabbathsForQuarter(year, quarter);
+    StorageService.snapshotForUndo();
+    const { createdCount, firstCreatedDate } = await RotaEngine.generateBulkSabbaths(dates, autoAssign, theme);
+
+    if (createdCount === 0) {
+      App.showToast(`All Sabbaths in Q${quarter} ${year} already exist!`);
+      this.closeAddSabbathModal();
+      return;
+    }
+
+    StorageService.logAudit('Bulk Quarter', `Generated ${createdCount} Sabbaths for Q${quarter} ${year}`);
+    if (firstCreatedDate) this.selectedDate = firstCreatedDate;
+    this.closeAddSabbathModal();
+    this.renderAll();
+    App.showToast(`Generated ${createdCount} Sabbaths for Q${quarter} ${year}! 🚀`);
   },
 
   closeAddSabbathModal() {
@@ -681,7 +828,7 @@ const App = {
       const dayName = d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
       
       return `
-        <button onclick="App.selectSabbathDate('${r.date}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1 ${
+        <button onclick="App.selectSabbathDate('${r.date}')" ${isSelected ? 'data-selected-sabbath="true"' : ''} class="px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1 ${
           isSelected 
             ? 'bg-blue-600 text-white shadow-md' 
             : (isPast 
@@ -695,6 +842,17 @@ const App = {
     }).join('');
 
     if (window.lucide) lucide.createIcons();
+
+    const activePill = selector.querySelector('[data-selected-sabbath="true"]');
+    if (activePill) {
+      activePill.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  },
+
+  scrollMonthSelector(direction) {
+    const selector = document.getElementById('month-selector-pills');
+    if (!selector) return;
+    selector.scrollBy({ left: direction * 220, behavior: 'smooth' });
   },
 
   selectSabbathDate(dateStr) {
@@ -1059,6 +1217,11 @@ const App = {
     }
   },
 
+  setDutyLoadScope(scope) {
+    this.dutyLoadScope = scope;
+    this.renderDutyLoadChart();
+  },
+
   renderDutyLoadChart() {
     const container = document.getElementById('duty-load-chart');
     if (!container) return;
@@ -1070,7 +1233,36 @@ const App = {
     const dutyCounts = {};
     members.forEach(m => { dutyCounts[m.id] = 0; });
 
-    (db.rotas || []).forEach(rota => {
+    const now = new Date();
+    const currentQKey = RotaEngine.getQuarterInfo(RotaEngine.formatDate(now)).key;
+    const currentYear = String(now.getFullYear());
+
+    let scopedRotas = db.rotas || [];
+    if (this.dutyLoadScope === 'quarter') {
+      const qRotas = scopedRotas.filter(r => RotaEngine.getQuarterInfo(r.date).key === currentQKey);
+      // If current calendar quarter has no rotas yet, fall back to upcoming rotas
+      if (qRotas.length > 0) {
+        scopedRotas = qRotas;
+      } else {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const upcoming = scopedRotas.filter(r => new Date(r.date) >= today);
+        if (upcoming.length > 0) scopedRotas = upcoming;
+      }
+    } else if (this.dutyLoadScope === 'year') {
+      scopedRotas = scopedRotas.filter(r => r.date && r.date.startsWith(currentYear));
+    }
+
+    const scopeLabel = document.getElementById('duty-load-scope-label');
+    if (scopeLabel) {
+      scopeLabel.textContent = this.dutyLoadScope === 'quarter'
+        ? `— ${currentQKey} (${scopedRotas.length} Sabbaths)`
+        : this.dutyLoadScope === 'year'
+        ? `— ${currentYear} (${scopedRotas.length} Sabbaths)`
+        : `— All Time (${scopedRotas.length} Sabbaths)`;
+    }
+
+    scopedRotas.forEach(rota => {
       Object.values(rota.assignments || {}).forEach(memberId => {
         if (memberId && dutyCounts[memberId] !== undefined) {
           dutyCounts[memberId]++;

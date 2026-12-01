@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>LSDAC ICT Duty Roster (Sept - Nov 2026)</title>
+  <title>LSDAC ICT Duty Roster</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -57,13 +57,16 @@
                 <i data-lucide="shield-check" class="w-2.5 h-2.5"></i> Admin
               </span>
             </div>
-            <p class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Media & Communication • Aaron</p>
+            <p id="header-dept-subtitle" class="text-[10px] sm:text-xs text-slate-400 font-medium truncate">Media & Communication • Aaron</p>
             <p id="sync-status" class="text-[9px] text-slate-500 font-medium">⏳ Connecting...</p>
           </div>
         </div>
 
         <!-- Quick Header Actions -->
         <div class="flex items-center space-x-1.5 sm:space-x-2.5">
+          <button id="admin-settings-btn" onclick="AdminAuth.openSettingsModal()" class="hidden p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 hover:text-amber-300 transition" title="Coordinator Settings & PIN">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </button>
           <button id="admin-toggle-btn" onclick="AdminAuth.toggle()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold shadow-sm transition" title="Toggle Admin Mode">
             <i id="admin-lock-icon" data-lucide="lock" class="w-3.5 h-3.5"></i>
             <span id="admin-lock-text" class="hidden sm:inline">Admin Login</span>
@@ -102,7 +105,7 @@
           <i data-lucide="calendar" class="w-4 h-4"></i> Sabbath Booth View
         </button>
         <button onclick="App.switchTab('members')" data-tab="members" class="nav-link px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 whitespace-nowrap text-slate-300 hover:bg-blue-800/60 transition">
-          <i data-lucide="users" class="w-4 h-4"></i> Team Directory (44)
+          <i data-lucide="users" class="w-4 h-4"></i> Team Directory (<span id="nav-team-count">0</span>)
         </button>
         <button onclick="App.switchTab('swaps')" data-tab="swaps" class="nav-link px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 whitespace-nowrap text-slate-300 hover:bg-blue-800/60 transition">
           <i data-lucide="repeat" class="w-4 h-4"></i> Duty Swaps
@@ -141,7 +144,7 @@
   <!-- Printable Header (Only Visible When Printing) -->
   <div class="print-only hidden p-4 text-center border-b-2 border-slate-900 mb-4">
     <h1 class="text-xl font-black uppercase text-slate-900">MEDIA & COMMUNICATION ICT DUTY ROSTER</h1>
-    <h2 class="text-base font-bold text-slate-700">Schedule for September – November 2026 • Aaron</h2>
+    <h2 id="print-period-subtitle" class="text-base font-bold text-slate-700">Media & Communication ICT Duty Schedule</h2>
     <p class="text-xs text-slate-500 mt-0.5">Lavington Seventh-day Adventist Church</p>
   </div>
 
@@ -226,8 +229,14 @@
 
         <!-- Sabbath Date Selector Pills & Delete Option -->
         <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5">
-          <div id="month-selector-pills" class="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar flex-1"></div>
-          <div class="flex items-center gap-1 flex-shrink-0">
+          <button onclick="App.scrollMonthSelector(-1)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex-shrink-0 transition" title="Scroll Left">
+            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          </button>
+          <div id="month-selector-pills" class="flex gap-1.5 overflow-x-auto pb-2 thin-scrollbar scroll-smooth flex-1 min-w-0"></div>
+          <button onclick="App.scrollMonthSelector(1)" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex-shrink-0 transition" title="Scroll Right">
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          </button>
+          <div class="flex items-center gap-1 flex-shrink-0 pl-1 border-l border-slate-200 dark:border-slate-700">
             <button onclick="App.openAddSabbathModal()" class="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1" title="Add Next Sabbath">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Add</span>
             </button>
@@ -281,7 +290,7 @@
     <section id="view-members" class="tab-view hidden space-y-4">
       <div class="glass-card p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 class="text-base sm:text-xl font-black text-slate-900 dark:text-white font-heading">ICT Team Directory</h2>
+          <h2 class="text-base sm:text-xl font-black text-slate-900 dark:text-white font-heading">ICT Team Directory (<span id="directory-team-count">0</span>)</h2>
           <p class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400">Personnel skills and contact directory.</p>
         </div>
         <div class="flex items-center gap-2">
@@ -297,14 +306,23 @@
 
       <!-- Duty Load Dashboard -->
       <div class="glass-card rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
-        <button onclick="App.toggleDutyLoadChart()" class="w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 transition text-left">
-          <div class="flex items-center gap-2">
+        <div class="w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-800/80">
+          <button onclick="App.toggleDutyLoadChart()" class="flex items-center gap-2 text-left flex-1">
             <i data-lucide="bar-chart-2" class="w-3.5 h-3.5 text-blue-500"></i>
             <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Duty Load Dashboard</span>
-            <span class="text-[10px] text-slate-400 font-medium">— Quarter workload per member</span>
+            <span id="duty-load-scope-label" class="text-[10px] text-slate-400 font-medium">— Quarter workload</span>
+          </button>
+          <div class="flex items-center gap-2">
+            <select onchange="App.setDutyLoadScope(this.value)" class="px-2 py-1 rounded text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+              <option value="quarter" selected>Current Quarter</option>
+              <option value="year">This Year</option>
+              <option value="all">All Time</option>
+            </select>
+            <button onclick="App.toggleDutyLoadChart()" class="p-1 text-slate-400 hover:text-slate-600">
+              <i id="duty-load-chevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform"></i>
+            </button>
           </div>
-          <i id="duty-load-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
-        </button>
+        </div>
         <div id="duty-load-body" class="hidden">
           <div id="duty-load-chart" class="p-4 space-y-1.5 max-h-72 overflow-y-auto"></div>
           <div class="px-4 pb-3 flex items-center gap-3 text-[10px] text-slate-500">
@@ -342,7 +360,7 @@
           <p class="text-xs text-slate-500 dark:text-slate-400">Share to WhatsApp, print rosters, or download spreadsheets.</p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <!-- WhatsApp Card -->
           <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-2">
             <div class="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow">
@@ -385,6 +403,24 @@
               Download CSV
             </button>
           </div>
+
+          <!-- JSON Backup & Restore Card -->
+          <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-amber-50/50 dark:bg-amber-950/20 space-y-2">
+            <div class="w-9 h-9 rounded-lg bg-amber-600 text-white flex items-center justify-center shadow">
+              <i data-lucide="database" class="w-4 h-4"></i>
+            </div>
+            <h3 class="font-bold text-slate-900 dark:text-white text-xs">Database Backup & Restore</h3>
+            <p class="text-[11px] text-slate-600 dark:text-slate-400">Save a full JSON snapshot of all years (2026–2030) or restore from a backup.</p>
+            <div class="space-y-1.5 pt-1">
+              <button onclick="ExportHub.downloadJSONBackup()" class="w-full py-2 bg-amber-600 active:bg-amber-700 text-white rounded-lg text-xs font-bold shadow transition">
+                Download JSON Backup
+              </button>
+              <label class="block w-full py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-[11px] font-semibold text-center cursor-pointer transition">
+                Restore JSON Backup (Admin)
+                <input type="file" accept=".json,application/json" onchange="ExportHub.restoreJSONBackup(event)" class="hidden">
+              </label>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -426,7 +462,7 @@
     </div>
   </div>
 
-  <!-- Add New Week / Sabbath Modal -->
+  <!-- Add New Week / Bulk Quarter Modal -->
   <div id="add-sabbath-modal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 modal-sheet hidden">
     <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3.5">
       <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
@@ -434,14 +470,24 @@
           <div class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center">
             <i data-lucide="calendar-plus" class="w-4 h-4"></i>
           </div>
-          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Add New Sabbath / Week</h3>
+          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Schedule Sabbaths</h3>
         </div>
         <button onclick="App.closeAddSabbathModal()" class="text-slate-400 hover:text-slate-600 p-1">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <form onsubmit="App.saveNewSabbath(event)" class="space-y-3.5">
+      <!-- Mode Switcher: Single Week vs Bulk Quarter -->
+      <div class="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200 dark:border-slate-700">
+        <button type="button" id="btn-sabbath-mode-single" onclick="App.setAddSabbathMode('single')" class="flex-1 py-1.5 rounded-md text-xs font-bold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs">
+          Single Sabbath
+        </button>
+        <button type="button" id="btn-sabbath-mode-bulk" onclick="App.setAddSabbathMode('bulk')" class="flex-1 py-1.5 rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400">
+          Bulk Quarter (2026–2030)
+        </button>
+      </div>
+
+      <form id="add-sabbath-single-panel" onsubmit="App.saveNewSabbath(event)" class="space-y-3.5">
         <div>
           <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Sabbath Date (Saturday) *</label>
           <input id="new-sabbath-date" required type="date" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
@@ -461,7 +507,7 @@
               <span>⚡ Auto-Assign Qualified Participants</span>
             </label>
             <p class="text-[10px] text-blue-700 dark:text-blue-300 mt-0.5">
-              Uses smart fair-rotation algorithm to select skilled team members while balancing total duty counts and avoiding leaves.
+              Uses smart fair-rotation algorithm to select skilled team members while balancing quarter duty counts and avoiding leaves.
             </p>
           </div>
         </div>
@@ -471,6 +517,57 @@
           <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 active:bg-blue-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5">
             <i data-lucide="check" class="w-3.5 h-3.5"></i>
             <span>Add & Schedule</span>
+          </button>
+        </div>
+      </form>
+
+      <form id="add-sabbath-bulk-panel" onsubmit="App.saveBulkQuarter(event)" class="space-y-3.5 hidden">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Year *</label>
+            <select id="bulk-quarter-year" onchange="App.updateBulkQuarterPreview()" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500">
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+              <option value="2028">2028</option>
+              <option value="2029">2029</option>
+              <option value="2030">2030</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Quarter *</label>
+            <select id="bulk-quarter-num" onchange="App.updateBulkQuarterPreview()" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500">
+              <option value="1">Q1 (Jan – Mar)</option>
+              <option value="2">Q2 (Apr – Jun)</option>
+              <option value="3">Q3 (Jul – Sep)</option>
+              <option value="4">Q4 (Oct – Dec)</option>
+            </select>
+          </div>
+        </div>
+
+        <p id="bulk-quarter-preview" class="text-[11px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 px-3 py-2 rounded-lg border border-blue-200 dark:border-blue-900/50"></p>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Default Service Theme</label>
+          <input id="bulk-quarter-theme" type="text" value="Sabbath Divine Worship" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+        </div>
+
+        <div class="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 flex items-start space-x-3">
+          <input id="bulk-quarter-auto-assign" type="checkbox" checked class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4">
+          <div>
+            <label for="bulk-quarter-auto-assign" class="font-bold text-xs text-emerald-900 dark:text-emerald-200 cursor-pointer">
+              ⚡ Auto-Assign Entire Quarter
+            </label>
+            <p class="text-[10px] text-emerald-700 dark:text-emerald-300 mt-0.5">
+              Generates all Saturdays sequentially while balancing workload & preventing back-to-back duties.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" onclick="App.closeAddSabbathModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 active:bg-blue-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Generate Quarter</span>
           </button>
         </div>
       </form>
@@ -504,8 +601,19 @@
           </div>
         </div>
         <div>
-          <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Unavailable Dates (YYYY-MM-DD)</label>
-          <input id="member-unavailable" type="text" placeholder="e.g. 2026-09-12, 2026-09-19" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+          <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Member Status</label>
+          <select id="member-status" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <option value="Active">Active (Available for Rotation)</option>
+            <option value="Inactive">Inactive / Alumni (Archived in Past Rotas Only)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Leave / Unavailable Dates</label>
+          <div class="flex gap-2">
+            <input id="member-unavail-picker" type="date" class="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <button type="button" onclick="MembersModule.addUnavailableDate()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold whitespace-nowrap">+ Add Date</button>
+          </div>
+          <div id="member-unavail-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
         </div>
         <div>
           <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5">Qualified Skills / Roles</label>
@@ -586,6 +694,40 @@
         <div class="flex justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
           <button type="button" onclick="SwapsModule.closeRequestSwapModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold">Cancel</button>
           <button type="submit" class="px-4 py-1.5 rounded-lg bg-blue-600 active:bg-blue-700 text-white text-xs font-bold shadow-sm">Submit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Coordinator Settings & PIN Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 modal-sheet hidden">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3.5">
+      <div class="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center space-x-2">
+          <div class="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+          </div>
+          <h3 class="font-bold text-slate-900 dark:text-white text-sm">Coordinator Settings</h3>
+        </div>
+        <button onclick="AdminAuth.closeSettingsModal()" class="text-slate-400 hover:text-slate-600 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="AdminAuth.saveSettings(event)" class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Coordinator Name</label>
+          <input id="settings-coordinator" required type="text" placeholder="e.g. Aaron" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Change Admin PIN (leave blank to keep current)</label>
+          <input id="settings-admin-pin" type="password" placeholder="New PIN (min 4 chars)" maxlength="12" class="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+          <p class="text-[10px] text-slate-400 mt-1">Synced to Supabase so the new PIN works across all devices.</p>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" onclick="AdminAuth.closeSettingsModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-sm">Save Settings</button>
         </div>
       </form>
     </div>

@@ -2,12 +2,52 @@
  * LSDAC ICT Team Members Management Module
  */
 const MembersModule = {
+  _tempUnavailableDates: [],
+
+  renderUnavailableChips() {
+    const container = document.getElementById('member-unavail-chips');
+    if (!container) return;
+    if (this._tempUnavailableDates.length === 0) {
+      container.innerHTML = '<span class="text-[10px] text-slate-400 italic">No leave dates added</span>';
+      return;
+    }
+    container.innerHTML = this._tempUnavailableDates.map(d => `
+      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-semibold border border-amber-200 dark:border-amber-800">
+        ${d}
+        <button type="button" onclick="MembersModule.removeUnavailableDate('${d}')" class="hover:text-rose-600 font-bold leading-none ml-0.5" title="Remove date">&times;</button>
+      </span>
+    `).join('');
+  },
+
+  addUnavailableDate() {
+    const picker = document.getElementById('member-unavail-picker');
+    if (!picker || !picker.value) return;
+    const val = picker.value.trim();
+    if (!this._tempUnavailableDates.includes(val)) {
+      this._tempUnavailableDates.push(val);
+      this._tempUnavailableDates.sort();
+      this.renderUnavailableChips();
+    }
+    picker.value = '';
+  },
+
+  removeUnavailableDate(dateStr) {
+    this._tempUnavailableDates = this._tempUnavailableDates.filter(d => d !== dateStr);
+    this.renderUnavailableChips();
+  },
+
   renderMembersList(filterQuery = "") {
     const db = StorageService.getData();
     const container = document.getElementById('members-list-container');
     if (!container) return;
 
-    let members = db.members || [];
+    const allMembers = db.members || [];
+    const navCountEl = document.getElementById('nav-team-count');
+    if (navCountEl) navCountEl.textContent = allMembers.length;
+    const dirCountEl = document.getElementById('directory-team-count');
+    if (dirCountEl) dirCountEl.textContent = allMembers.length;
+
+    let members = allMembers;
     if (filterQuery) {
       const q = filterQuery.toLowerCase();
       members = members.filter(m => 
@@ -48,16 +88,20 @@ const MembersModule = {
       }, 0);
 
       const isUnavailable = (member.unavailableDates || []).length > 0;
+      const isInactive = member.status && member.status !== 'Active';
 
       return `
-        <div class="glass-card rounded-xl p-4 border border-slate-200/80 dark:border-slate-700/80 hover:border-blue-500/50 transition duration-150">
+        <div class="glass-card rounded-xl p-4 border ${isInactive ? 'border-slate-200/60 dark:border-slate-800/60 opacity-70' : 'border-slate-200/80 dark:border-slate-700/80 hover:border-blue-500/50'} transition duration-150">
           <div class="flex items-start justify-between">
             <div class="flex items-center space-x-3">
               <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${member.avatarColor || 'from-blue-600 to-indigo-700'} flex items-center justify-center text-white font-bold text-sm shadow-sm flex-shrink-0">
                 ${member.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
               </div>
               <div class="truncate">
-                <h3 class="font-bold text-slate-900 dark:text-white text-sm truncate">${member.name}</h3>
+                <div class="flex items-center gap-1.5">
+                  <h3 class="font-bold text-slate-900 dark:text-white text-sm truncate">${member.name}</h3>
+                  ${isInactive ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Alumni</span>' : ''}
+                </div>
                 <p class="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                   <i data-lucide="phone" class="w-3 h-3"></i> ${member.phone || 'No phone'}
                 </p>
@@ -113,7 +157,12 @@ const MembersModule = {
     document.getElementById('member-name').value = "";
     document.getElementById('member-phone').value = "+254 ";
     document.getElementById('member-email').value = "";
-    document.getElementById('member-unavailable').value = "";
+    const statusEl = document.getElementById('member-status');
+    if (statusEl) statusEl.value = "Active";
+    const pickerEl = document.getElementById('member-unavail-picker');
+    if (pickerEl) pickerEl.value = "";
+    this._tempUnavailableDates = [];
+    this.renderUnavailableChips();
 
     const skillsContainer = document.getElementById('member-skills-checkboxes');
     skillsContainer.innerHTML = db.settings.roles.map(role => `
@@ -141,7 +190,12 @@ const MembersModule = {
     document.getElementById('member-name').value = member.name;
     document.getElementById('member-phone').value = member.phone || '';
     document.getElementById('member-email').value = member.email || '';
-    document.getElementById('member-unavailable').value = (member.unavailableDates || []).join(', ');
+    const statusEl = document.getElementById('member-status');
+    if (statusEl) statusEl.value = member.status || 'Active';
+    const pickerEl = document.getElementById('member-unavail-picker');
+    if (pickerEl) pickerEl.value = "";
+    this._tempUnavailableDates = [...(member.unavailableDates || [])];
+    this.renderUnavailableChips();
 
     const skillsContainer = document.getElementById('member-skills-checkboxes');
     skillsContainer.innerHTML = db.settings.roles.map(role => {
@@ -173,9 +227,9 @@ const MembersModule = {
     const name = document.getElementById('member-name').value.trim();
     const phone = document.getElementById('member-phone').value.trim();
     const email = document.getElementById('member-email').value.trim();
-    const unavailStr = document.getElementById('member-unavailable').value.trim();
-    
-    const unavailDates = unavailStr ? unavailStr.split(',').map(s => s.trim()).filter(s => s) : [];
+    const statusEl = document.getElementById('member-status');
+    const status = statusEl ? statusEl.value : 'Active';
+    const unavailDates = [...this._tempUnavailableDates];
     const skillCheckboxes = document.querySelectorAll('#member-skills-checkboxes input[type="checkbox"]:checked');
     const selectedSkills = Array.from(skillCheckboxes).map(cb => cb.value);
 
@@ -201,6 +255,7 @@ const MembersModule = {
         member.name = name;
         member.phone = phone;
         member.email = email;
+        member.status = status;
         member.skills = selectedSkills;
         member.unavailableDates = unavailDates;
       }
@@ -211,7 +266,7 @@ const MembersModule = {
         phone: phone,
         email: email,
         skills: selectedSkills,
-        status: 'Active',
+        status: status,
         unavailableDates: unavailDates,
         avatarColor: gradients[Math.floor(Math.random() * gradients.length)]
       };
@@ -221,6 +276,7 @@ const MembersModule = {
     await StorageService.saveAll();
     this.closeMemberModal();
     this.renderMembersList();
+    if (typeof App !== 'undefined' && App.renderDutyLoadChart) App.renderDutyLoadChart();
     App.showToast("Team member updated!");
   },
 
@@ -235,6 +291,7 @@ const MembersModule = {
     db.members = db.members.filter(m => m.id !== id);
     await StorageService.saveAll();
     this.renderMembersList();
+    if (typeof App !== 'undefined' && App.renderDutyLoadChart) App.renderDutyLoadChart();
     App.showToast("Member removed.");
   }
 };

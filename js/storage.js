@@ -9,6 +9,7 @@ const StorageService = {
   db: null,
   supabase: null,
   configured: false,
+  lastLoadedUpdatedAt: null,
 
   // ─── Check if Supabase credentials are set ──────────────────
   _isConfigured() {
@@ -42,13 +43,14 @@ const StorageService = {
 
         const { data: rows, error } = await this.supabase
           .from('rota_data')
-          .select('data')
+          .select('data, updated_at')
           .eq('id', 'main')
           .single();
 
         if (!error && rows && rows.data) {
           // ✅ Got real data from Supabase
           this.db = rows.data;
+          this.lastLoadedUpdatedAt = rows.updated_at || null;
           localStorage.setItem('lsdac_rota_cache_v2', JSON.stringify(this.db));
           this._showSyncStatus('✅ Supabase Connected', 'green');
           this._listenForUpdates();
@@ -100,7 +102,7 @@ const StorageService = {
         churchAcronym: "LSDAC",
         department: "Media & Communication ICT Department",
         coordinator: "Aaron",
-        period: "September – November 2026",
+        period: "2026 – 2030",
         roles: []
       },
       members: [],
@@ -143,6 +145,9 @@ const StorageService = {
         { event: 'UPDATE', schema: 'public', table: 'rota_data', filter: 'id=eq.main' },
         (payload) => {
           const newData = payload.new.data;
+          if (payload.new.updated_at) {
+            this.lastLoadedUpdatedAt = payload.new.updated_at;
+          }
           if (newData && JSON.stringify(newData) !== JSON.stringify(this.db)) {
             this.db = newData;
             localStorage.setItem('lsdac_rota_cache_v2', JSON.stringify(this.db));
@@ -168,11 +173,33 @@ const StorageService = {
 
     if (this.configured && this.supabase) {
       try {
+        // Optimistic concurrency check: warn if another coordinator saved newer data
+        if (this.lastLoadedUpdatedAt) {
+          const { data: remoteRow } = await this.supabase
+            .from('rota_data')
+            .select('updated_at')
+            .eq('id', 'main')
+            .single();
+
+          if (remoteRow && remoteRow.updated_at && new Date(remoteRow.updated_at) > new Date(this.lastLoadedUpdatedAt)) {
+            const proceed = confirm(
+              "⚠️ Another coordinator saved changes to Supabase while you were editing.\n\n" +
+              "Click OK to overwrite with your changes, or Cancel to keep theirs and reload."
+            );
+            if (!proceed) {
+              window.location.reload();
+              return false;
+            }
+          }
+        }
+
+        const nowIso = new Date().toISOString();
         const { error } = await this.supabase
           .from('rota_data')
-          .upsert({ id: 'main', data: this.db, updated_at: new Date().toISOString() });
+          .upsert({ id: 'main', data: this.db, updated_at: nowIso });
 
         if (error) throw error;
+        this.lastLoadedUpdatedAt = nowIso;
         this._showSyncStatus('✅ Saved to Supabase', 'green');
         return true;
       } catch (e) {

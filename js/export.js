@@ -152,8 +152,14 @@ const ExportHub = {
    */
   printFullQuarterMatrix() {
     const db = StorageService.getData();
-    const rotas = [...(db.rotas || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const allSorted = [...(db.rotas || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
+    const upcoming = allSorted.filter(r => new Date(r.date) >= today);
+    const rotas = upcoming.length > 0 ? upcoming : allSorted;
     const roles = db.settings.roles || [];
+    const coordinator = (db.settings && db.settings.coordinator) ? db.settings.coordinator : 'Coordinator';
+    const periodLabel = RotaEngine.getQuarterLabelFromRotas(rotas);
 
     let tableRows = '';
     rotas.forEach(rota => {
@@ -176,7 +182,7 @@ const ExportHub = {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>LSDAC Media & ICT Duty Roster - Q4 2026</title>
+        <title>LSDAC Media & ICT Duty Roster - ${periodLabel}</title>
         <style>
           @page {
             size: A4 landscape;
@@ -255,7 +261,7 @@ const ExportHub = {
         <div class="header">
           <h1>Lavington Seventh-day Adventist Church</h1>
           <h2>MEDIA & COMMUNICATION ICT DUTY ROSTER</h2>
-          <p>Schedule for September – November 2026 | Coordinator: Aaron</p>
+          <p>Schedule for ${periodLabel} | Coordinator: ${coordinator}</p>
         </div>
 
         <div class="notes">
@@ -389,7 +395,7 @@ const ExportHub = {
         <div class="header">
           <h1>Lavington Seventh-day Adventist Church</h1>
           <h2>MEDIA & ICT DUTY ROSTER — ${formattedDate.toUpperCase()}</h2>
-          <p style="margin: 0; font-size: 12px; color: #444;">Quarter 4 (September – November 2026)</p>
+          <p style="margin: 0; font-size: 12px; color: #444;">${RotaEngine.getQuarterInfo(rota.date).fullLabel}</p>
         </div>
 
         <div class="info-box">
@@ -429,5 +435,62 @@ const ExportHub = {
 
   printRota() {
     this.printFullQuarterMatrix();
+  },
+
+  /**
+   * Downloads a full JSON backup of settings, members, rotas, and swaps
+   */
+  downloadJSONBackup() {
+    const db = StorageService.getData();
+    const jsonStr = JSON.stringify(db, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `LSDAC_ICT_Rota_Backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    App.showToast("Full JSON database backup downloaded! 💾");
+  },
+
+  /**
+   * Restores the database from a previously exported JSON backup (Admin only)
+   */
+  restoreJSONBackup(event) {
+    if (!AdminAuth.isAdmin) {
+      AdminAuth.openLoginModal();
+      App.showToast("Admin login required to restore backups 🔒");
+      event.target.value = "";
+      return;
+    }
+
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        if (!parsed || !Array.isArray(parsed.members) || !Array.isArray(parsed.rotas) || !parsed.settings) {
+          alert("Invalid backup file. Must contain settings, members, and rotas.");
+          return;
+        }
+        if (!confirm(`Restore backup with ${parsed.members.length} members and ${parsed.rotas.length} Sabbaths? This will replace current data.`)) {
+          return;
+        }
+        StorageService.snapshotForUndo();
+        StorageService.db = parsed;
+        await StorageService.saveAll();
+        StorageService.logAudit('Restore Backup', `Restored ${parsed.members.length} members & ${parsed.rotas.length} Sabbaths`);
+        App.renderAll();
+        App.showToast("Database restored from backup! ✅");
+      } catch (err) {
+        console.error('Backup restore error:', err);
+        alert("Could not parse JSON backup file.");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    reader.readAsText(file);
   }
 };

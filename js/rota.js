@@ -14,6 +14,64 @@ const RotaEngine = {
     return sabbaths;
   },
 
+  /**
+   * Returns all Saturday dates (YYYY-MM-DD) in a given year & quarter (1..4)
+   */
+  getSabbathsForQuarter(year, quarter) {
+    const startMonth = (quarter - 1) * 3;
+    const dates = [];
+    for (let m = startMonth; m < startMonth + 3; m++) {
+      this.getSabbathsForMonth(year, m).forEach(d => {
+        dates.push(this.formatDate(d));
+      });
+    }
+    return dates;
+  },
+
+  /**
+   * Computes quarter metadata (e.g. "Q4 2026 (October – December 2026)") for a date
+   */
+  getQuarterInfo(dateStr) {
+    const d = dateStr ? new Date(dateStr) : new Date();
+    const year = d.getFullYear();
+    const month = d.getMonth(); // 0..11
+    const quarter = Math.floor(month / 3) + 1;
+    const ranges = [
+      'January – March',
+      'April – June',
+      'July – September',
+      'October – December'
+    ];
+    return {
+      year,
+      quarter,
+      key: `${year}-Q${quarter}`,
+      shortLabel: `Q${quarter} ${year}`,
+      fullLabel: `Quarter ${quarter} (${ranges[quarter - 1]} ${year})`
+    };
+  },
+
+  /**
+   * Returns a dynamic period label for an array of rotas
+   */
+  getQuarterLabelFromRotas(rotas) {
+    if (!rotas || rotas.length === 0) {
+      return this.getQuarterInfo().fullLabel;
+    }
+    const sorted = [...rotas].sort((a, b) => new Date(a.date) - new Date(b.date));
+    const first = new Date(sorted[0].date);
+    const last = new Date(sorted[sorted.length - 1].date);
+    const startStr = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const endStr = last.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    if (startStr === endStr) return startStr;
+    if (first.getFullYear() === last.getFullYear()) {
+      const m1 = first.toLocaleDateString('en-US', { month: 'long' });
+      const m2 = last.toLocaleDateString('en-US', { month: 'long' });
+      return `${m1} – ${m2} ${first.getFullYear()}`;
+    }
+    return `${startStr} – ${endStr}`;
+  },
+
   getNextAvailableSabbathDate() {
     const db = StorageService.getData();
     const rotas = db.rotas || [];
@@ -73,6 +131,7 @@ const RotaEngine = {
 
     // Identify who served on the previous Sabbath
     const targetDate = new Date(dateStr);
+    const targetQuarterKey = this.getQuarterInfo(dateStr).key;
     const sortedRotas = [...(db.rotas || [])].sort((a, b) => new Date(a.date) - new Date(b.date));
     const prevRota = sortedRotas.filter(r => new Date(r.date) < targetDate).pop();
     const servedLastWeek = new Set(prevRota ? Object.values(prevRota.assignments || {}).filter(Boolean) : []);
@@ -80,7 +139,9 @@ const RotaEngine = {
     const dutyHistory = {};
     members.forEach(m => { dutyHistory[m.id] = 0; });
 
+    // Scope workload balancing to the same quarter so multi-year history (2026-2030) stays fair
     (db.rotas || []).forEach(rota => {
+      if (this.getQuarterInfo(rota.date).key !== targetQuarterKey) return;
       Object.values(rota.assignments || {}).forEach(memberId => {
         if (dutyHistory[memberId] !== undefined) {
           dutyHistory[memberId]++;
@@ -206,6 +267,53 @@ const RotaEngine = {
     db.rotas.sort((a, b) => new Date(a.date) - new Date(b.date));
     StorageService.saveAll();
     return rotaEntry;
+  },
+
+  /**
+   * Bulk-generates Sabbath rotas for an array of YYYY-MM-DD dates (e.g., an entire quarter),
+   * skipping dates that already exist and balancing assignments sequentially.
+   */
+  async generateBulkSabbaths(datesArray, shouldAutoAssign = true, theme = "Sabbath Divine Worship") {
+    const db = StorageService.getData();
+    if (!db.rotas) db.rotas = [];
+    const existingDates = new Set(db.rotas.map(r => r.date));
+    let createdCount = 0;
+    let firstCreatedDate = null;
+
+    const sortedDates = [...datesArray].sort();
+    for (const dateStr of sortedDates) {
+      if (existingDates.has(dateStr)) continue;
+
+      let assignments = {};
+      if (shouldAutoAssign) {
+        assignments = this.autoAssignForDate(dateStr) || {};
+      } else {
+        (db.settings.roles || []).forEach(r => { assignments[r.id] = null; });
+      }
+
+      const rotaEntry = {
+        id: 'rota_' + dateStr,
+        date: dateStr,
+        theme: theme || "Sabbath Divine Worship",
+        preacher: "",
+        dutyLeadNotes: "Report to the ICT desk by 08:00 AM for booth warmup, wireless mic checks, and stream setup.",
+        assignments,
+        checkedIn: [],
+        status: "Published",
+        lastUpdated: new Date().toISOString()
+      };
+
+      db.rotas.push(rotaEntry);
+      db.rotas.sort((a, b) => new Date(a.date) - new Date(b.date));
+      existingDates.add(dateStr);
+      if (!firstCreatedDate) firstCreatedDate = dateStr;
+      createdCount++;
+    }
+
+    if (createdCount > 0) {
+      await StorageService.saveAll();
+    }
+    return { createdCount, firstCreatedDate };
   },
 
   /**
